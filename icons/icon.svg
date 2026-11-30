@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Full-bleed background so the same art works as a maskable icon:
+       everything stays inside the central 80% safe zone. The ball is the
+       Rotation Finder's, smaller, above three team dots. -->
+  <rect width="512" height="512" fill="#2f5d6b"/>
+  <defs>
+    <clipPath id="ball"><circle r="150"/></clipPath>
+    <g id="third">
+      <path d="M 0 0 C 30 -45 30 -110 0 -165 L 95 -165 C 110 -95 80 -30 0 0 Z" fill="#e9b97f" stroke="none"/>
+      <path d="M 0 0 C 30 -45 30 -110 0 -165"/>
+      <path d="M 0 0 C 80 -30 110 -95 95 -165"/>
+    </g>
+  </defs>
+  <g transform="translate(256 205) scale(0.68)">
+    <circle r="150" fill="#fbf8f4"/>
+    <g clip-path="url(#ball)" fill="none" stroke="#2f5d6b" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#third"/>
+      <use href="#third" transform="rotate(120)"/>
+      <use href="#third" transform="rotate(240)"/>
+    </g>
+    <circle r="150" fill="none" stroke="#1f3e48" stroke-width="12"/>
+  </g>
+  <circle cx="166" cy="372" r="36" fill="#4f8c9d" stroke="#fbf8f4" stroke-width="9"/>
+  <circle cx="256" cy="372" r="36" fill="#b6453b" stroke="#fbf8f4" stroke-width="9"/>
+  <circle cx="346" cy="372" r="36" fill="#b48000" stroke="#fbf8f4" stroke-width="9"/>
+</svg>
