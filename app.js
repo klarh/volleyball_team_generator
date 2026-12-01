@@ -2001,7 +2001,7 @@ function renderResultView() {
           if (
             calc.pick != null &&
             !e.target.closest('.pl') &&
-            !e.target.closest('input,button')
+            !e.target.closest('input,button,a')
           )
             moveTo(t);
         },
@@ -2054,6 +2054,21 @@ function renderResultView() {
             systemText(team),
           ),
           h('span', {}, `${team.n} players`),
+          h(
+            'a',
+            {
+              class: 'rf_link',
+              href: L.rotationFinderLink(
+                team.order.map((i) => calc.prep.players[i]),
+                team.adv ? '62' : '42',
+                state.settings.offRight,
+              ),
+              target: '_blank',
+              rel: 'noopener',
+              title: `Open this team in the Rotation Finder (${team.adv ? '6-2 / 5-1' : '4-2'}), with listed positions rated best and others “if needed”`,
+            },
+            'Rotations ↗',
+          ),
           h(
             'span',
             { title: 'Average level index (lower is stronger)' },

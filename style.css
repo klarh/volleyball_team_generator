@@ -1141,3 +1141,20 @@ dialog#help_dialog::backdrop {
     padding: 0.35rem 0.6rem;
   }
 }
+
+.team_meta .rf_link {
+  margin-left: auto;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.team_meta .rf_link:hover {
+  text-decoration: underline;
+}
+
+@media print {
+  .rf_link {
+    display: none;
+  }
+}

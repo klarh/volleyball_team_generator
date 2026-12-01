@@ -886,7 +886,38 @@
     return JSON.parse(new TextDecoder().decode(bytes));
   }
 
+  // A link that opens one team in the Rotation Finder, prefilled. Each
+  // listed position is rated its best and every other one "if needed";
+  // "hits from" leans toward the side(s) listed. mode: '42' or '62'.
+  // players: [{ name, roles }] in serving order.
+  const ROTATION_FINDER =
+    'https://klarh.github.io/volleyball_rotation_generator/';
+  function rotationFinderLink(players, mode, offRight = 0) {
+    const IF_NEEDED = 0.25;
+    const parts = [];
+    for (const p of players) {
+      const r = p.roles || ALL_ROLES;
+      const left = !!(r & O),
+        right = !!(r & P);
+      const pin = left === right ? 0.5 : left ? 0.25 : 0.75;
+      parts.push(
+        encodeURIComponent(String(p.name || '?').replace(/,/g, ' ')),
+        r & S ? 1 : IF_NEEDED,
+        r & M ? 1 : IF_NEEDED,
+        r & (O | P) ? 1 : IF_NEEDED,
+        pin,
+        r & S ? 1 : IF_NEEDED,
+      );
+    }
+    const q = ['v=2', `mode=${mode === '62' ? '62' : '42'}`];
+    if (mode === '62')
+      q.push(`off_right=${Math.max(0, Math.round(offRight) || 0)}`);
+    q.push(`players=${parts.join(',')}`);
+    return `${ROTATION_FINDER}?${q.join('&')}`;
+  }
+
   const api = {
+    rotationFinderLink,
     S,
     M,
     O,
