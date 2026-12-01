@@ -333,9 +333,11 @@ class Problem:
             front = []
             for k, letter, listed in rot['front']:
                 role_counts[k][letter] += 1
-                if not listed:
-                    gaps[letter] += 1
                 front.append([order[k], letter, listed])
+            # keyed by how many are missing and which roles could be: '1SM'
+            # is one short, a setter or a middle
+            if rot['filled'] < 3:
+                gaps[f"{3 - rot['filled']}{rot['open']}"] += 1
             setter = rot['back_setter']
             if setter is not None:
                 role_counts[setter]['B'] += 1

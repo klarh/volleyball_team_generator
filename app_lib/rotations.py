@@ -62,6 +62,24 @@ def _best_assignment(types, slots, bonus=None):
     return filled, extra, perm
 
 
+def _open_slots(types, slots):
+    """Slots (bitmask) left unfilled by some assignment that fills the most.
+
+    With a player who listed several roles, which slot goes unfilled is a
+    choice: (setter/middle, outside, outside) is short a setter *or* a middle.
+    """
+    perms = list(itertools.permutations(range(3)))
+    fills = [[bool(types[k] & slots[p[k]]) for k in range(3)] for p in perms]
+    best = max(sum(f) for f in fills)
+    mask = 0
+    for p, f in zip(perms, fills):
+        if sum(f) == best:
+            for k in range(3):
+                if not f[k]:
+                    mask |= 1 << p[k]
+    return mask
+
+
 def _build_tables():
     shape = (16, 16, 16)
     f42 = np.zeros(shape, np.int8)
@@ -84,6 +102,15 @@ def _build_tables():
 
 
 F42, F51, RS51, BACK_SETTER, ASSIGN_42, ASSIGN_51 = _build_tables()
+
+
+@functools.lru_cache(maxsize=None)
+def open_letters(types, advanced51):
+    """Letters of the slots that could be the unfilled ones (see _open_slots)."""
+    slots, letters = (_SLOTS_51, LETTERS_51) if advanced51 else (_SLOTS_42, LETTERS_42)
+    mask = _open_slots(types, slots)
+    return ''.join(letters[k] for k in range(3) if mask >> k & 1)
+
 
 # Teams up to this size are solved exactly (every serving order); larger
 # teams use a fixed random sample of orders.
@@ -234,6 +261,10 @@ def rotation_detail(order_types, off_right, advanced):
                 back_setter=setter,
                 adv=bool(adv[0, r]),
                 filled=int(filled[0, r]),
+                # the roles that could be the missing ones ('' if none)
+                open=(
+                    open_letters(types, bool(use51[0, r])) if filled[0, r] < 3 else ''
+                ),
             )
         )
     return out

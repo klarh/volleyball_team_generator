@@ -1870,12 +1870,25 @@ function systemText(team) {
   return `back-row setter in ${team.adv} of ${team.n}`;
 }
 
-function gapText(letter, k, n) {
-  const what =
-    { S: 'setter', M: 'middle', H: 'hitter', O: 'outside', R: 'right side' }[
-      letter
-    ] || letter;
-  return `No ${what} in ${k} of ${n} rotations`;
+// key: number missing, then the roles that could be the missing ones ("1SM":
+// one short, a setter or a middle; either way, since someone in that front
+// row listed both and can't play both).
+function gapText(key, k, n) {
+  const ROLE = {
+    S: 'setter',
+    M: 'middle',
+    H: 'hitter',
+    O: 'outside',
+    R: 'right side',
+  };
+  const count = Number(key[0]) || 1;
+  const roles = [...key.slice(1)].map((l) => ROLE[l] || l);
+  const where = `in ${k} of ${n} rotation${n === 1 ? '' : 's'}`;
+  if (count === 1 && roles.length === 1) return `No ${roles[0]} ${where}`;
+  if (count === 1)
+    return `Short a ${roles.slice(0, -1).join(', ')} or ${roles.at(-1)} ${where}`;
+  if (count >= roles.length) return `No ${roles.join(' or ')} ${where}`;
+  return `Short ${count} of ${roles.join(' / ')} ${where}`;
 }
 
 function summaryLine(calc, res) {
@@ -2096,7 +2109,17 @@ function renderResultView() {
               'div',
               { class: 'gaps' },
               gaps.map(([l, k]) =>
-                h('span', { class: 'gap' }, gapText(l, k, team.n)),
+                h(
+                  'span',
+                  {
+                    class: 'gap',
+                    title:
+                      l.length > 2
+                        ? 'Someone in that front row listed more than one of these, but can only play one'
+                        : null,
+                  },
+                  gapText(l, k, team.n),
+                ),
               ),
             )
           : null,
