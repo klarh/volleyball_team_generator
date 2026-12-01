@@ -328,6 +328,8 @@ function snapshot() {
       p.group,
       p.present ? 1 : 0,
       Object.keys(p.choices || {}).length ? p.choices : 0,
+      p.note || '',
+      p.captain || '',
     ]),
     s: diff,
   };
@@ -359,6 +361,8 @@ function restore(snap) {
       group: a[7] || '',
       present: a[8] !== 0,
       choices: a[9] || {},
+      note: a[10] || '',
+      captain: a[11] || '',
     }),
   );
   state.nextId = Math.max(0, ...state.players.map((p) => p.id)) + 1;
@@ -658,7 +662,12 @@ function renderMapping() {
       0,
     );
     toast(
-      `Imported ${plural(imported.length, 'player')}${warn ? `; ${plural(warn, 'warning')} to check below` : ''}.`,
+      `Imported ${plural(imported.length, 'player')}` +
+        (imported.cancelled
+          ? ` (skipped ${imported.cancelled} cancelled)`
+          : '') +
+        (warn ? `; ${plural(warn, 'warning')} to check below` : '') +
+        '.',
     );
     renderPlayers();
     changed();
@@ -934,6 +943,7 @@ function renderPlayers() {
           class: 'c_team',
           placeholder: 'Division team',
           'aria-label': 'Division team',
+          title: p.captain ? `Captain: ${p.captain}` : null,
         }),
         h(
           'div',
@@ -969,8 +979,14 @@ function renderPlayers() {
           },
           '×',
         ),
-        warnings.length || issues.length
+        warnings.length || issues.length || p.note
           ? h('div', { class: 'row_notes' }, [
+              p.note
+                ? h('div', { class: 'note' }, [
+                    `Note: ${p.note} `,
+                    ...noteTags(p.note),
+                  ])
+                : null,
               ...warnings.map((w) => h('div', { class: 'warn' }, w)),
               ...issues,
             ])
@@ -986,11 +1002,34 @@ function renderPlayers() {
   updateDerived(prep);
 }
 
+// Admin-comment labels worth seeing on a team: who runs the session (GLOD)
+// and players to evaluate. Neither affects placement.
+function noteTags(note) {
+  const tags = [];
+  if (/\bglod\b/i.test(note || ''))
+    tags.push(
+      h('span', { class: 'tag glod', title: 'Runs this open play' }, 'GLOD'),
+    );
+  if (/eval/i.test(note || ''))
+    tags.push(
+      h(
+        'span',
+        { class: 'tag eval', title: `Evaluate this player (note: ${note})` },
+        'eval',
+      ),
+    );
+  return tags;
+}
+
 function renderUnits(prep, unitLabel) {
   const box = $('#unit_problems');
   const maxSize = prep.maxSize;
   const items = [];
   const nameOf = (i) => prep.players[i].name || '(no name)';
+  const captains = new Map();
+  for (const p of prep.players)
+    if (p.captain) captains.set(L.teamKey(p.divTeam), p.captain);
+  const captainOf = (t) => captains.get(L.teamKey(t));
   prep.units.forEach((u, ui) => {
     if (u.members.length < 2) return;
     const teams = [
@@ -1017,7 +1056,7 @@ function renderUnits(prep, unitLabel) {
           h('div', { class: 'unit_why' }, [
             ...teams.map((t) =>
               h('span', { class: 'why' }, [
-                `division team ${t} `,
+                `division team ${t}${captainOf(t) ? ` (captain ${captainOf(t)})` : ''} `,
                 h(
                   'button',
                   {
@@ -1995,6 +2034,7 @@ function renderResultView() {
                     )
                   : h('span', { class: 'chip' }, '·'),
                 h('span', { class: 'nm' }, p.name),
+                ...noteTags(calc.prep.players[i].note),
                 linked
                   ? h(
                       'span',
@@ -2078,6 +2118,17 @@ function renderResultView() {
           'button',
           { type: 'button', class: 'secondary', onclick: copyText },
           'Copy as text',
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'secondary',
+            onclick: copySheetColumn,
+            title:
+              'Team numbers in player-list order, for the sheet’s OP Team column',
+          },
+          'Copy OP Team column',
         ),
         h(
           'button',
@@ -2270,6 +2321,37 @@ function teamsText(calc, res) {
     .join('\n\n');
 }
 
+// The sheet's "OP Team" column: one line per player in the player list's
+// order (the sheet's row order when imported), team number or X for players
+// not present, to paste straight back into the sheet.
+function copySheetColumn() {
+  const calc = state.calc;
+  const res = calc.out.results[calc.selected];
+  const teamOf = new Map(
+    calc.prep.players.map((p, i) => [p.id, res.assignment[i]]),
+  );
+  const lines = state.players.map((p) =>
+    !p.present ? 'X' : teamOf.has(p.id) ? String(teamOf.get(p.id) + 1) : '',
+  );
+  const missing = state.players.filter(
+    (p) => p.present && !teamOf.has(p.id),
+  ).length;
+  const text = lines.join('\n');
+  const ok = () =>
+    toast(
+      `Copied ${plural(lines.length, 'row')} of team numbers in player-list order: paste into the sheet’s OP Team column.` +
+        (missing
+          ? ` ${plural(missing, 'player')} added since the run ${missing === 1 ? 'has' : 'have'} no team.`
+          : ''),
+      7000,
+    );
+  if (navigator.clipboard && window.isSecureContext)
+    navigator.clipboard
+      .writeText(text)
+      .then(ok, () => prompt('Copy the column:', text));
+  else prompt('Copy the column:', text);
+}
+
 function copyText() {
   const calc = state.calc;
   const text = teamsText(calc, calc.out.results[calc.selected]);
@@ -2302,10 +2384,13 @@ function exportCsv() {
     'Division Level',
     'Power Level',
     'Group Request',
+    'Note',
     'Level index',
   ];
+  const order = [];
   const rows = calc.prep.players.map((p, i) => {
     const [t, k] = pos.get(i);
+    order.push([t, k]);
     return [
       teamName(t),
       k + 1,
@@ -2319,10 +2404,14 @@ function exportCsv() {
       p.divLevel,
       p.powerLevel,
       p.group,
+      p.note,
       fmt(calc.request.players[i].R, 2),
     ];
   });
-  rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])) || a[1] - b[1]);
+  // by team number, then serving order
+  const idx = rows.map((_, i) => i);
+  idx.sort((a, b) => order[a][0] - order[b][0] || order[a][1] - order[b][1]);
+  rows.splice(0, rows.length, ...idx.map((i) => rows[i]));
   const csv =
     [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') +
     '\r\n';

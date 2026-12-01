@@ -587,6 +587,30 @@ h4 {
   gap: 0.2rem 1rem;
 }
 
+.tag {
+  flex: none;
+  font-size: 0.65rem;
+  font-weight: 700;
+  font-style: normal;
+  text-transform: uppercase;
+  border-radius: 4px;
+  padding: 0 0.3rem;
+  border: 1px solid currentColor;
+}
+
+.tag.glod {
+  color: var(--accent);
+}
+
+.tag.eval {
+  color: var(--pin);
+}
+
+.row_notes .note {
+  color: var(--muted);
+  font-style: italic;
+}
+
 .issue select {
   font-size: 0.8rem;
   border: 1px solid var(--warn);

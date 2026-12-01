@@ -181,9 +181,12 @@
   // Parse one level cell. Returns null for blank, else
   // { R, season (index or null), token, warning }. R is null when the value
   // couldn't be read.
+  // Cells that mean "no level".
+  const NO_LEVEL = /^(none|n\/?a|-+|\?+|unknown|new|tbd)$/i;
+
   function parseLevel(text, table = DEFAULT_LEVELS) {
     const raw = String(text ?? '').trim();
-    if (!raw) return null;
+    if (!raw || NO_LEVEL.test(raw)) return null;
     let body = raw;
     let season = null;
     const m = SEASON_RE.exec(raw);
@@ -363,6 +366,9 @@
     'divLevel',
     'powerLevel',
     'group',
+    'note',
+    'captain',
+    'opTeam',
   ];
   const FIELD_LABELS = {
     divTeam: 'Division team',
@@ -371,6 +377,9 @@
     divLevel: 'Division level',
     powerLevel: 'Power level',
     group: 'Group request',
+    note: 'Note',
+    captain: 'Division team captain',
+    opTeam: 'Open-play team (only X = cancelled is used)',
   };
   const HEADER_SYNONYMS = {
     divTeam: ['division team', 'div team', 'divteam', 'team', 'league team'],
@@ -394,6 +403,19 @@
       'group requests',
       'teammate request',
     ],
+    note: [
+      'admin comment',
+      'note',
+      'notes',
+      'comment',
+      'comments',
+      'admin note',
+    ],
+    // the sheet fills this in from division + team (current season only)
+    captain: ['captain', 'captains', 'team captain', 'div captain'],
+    // The sheet's own team-assignment column: what this tool produces, so
+    // only "X" (cancelled) is read from it.
+    opTeam: ['op team', 'open play team', 'assigned team'],
   };
 
   const normHeader = (h) =>
@@ -645,6 +667,8 @@
       powerLevel: '',
       override: '',
       group: '',
+      note: '',
+      captain: '',
       choices: {},
       present: true,
       links: [],
@@ -653,12 +677,33 @@
     };
   }
 
+  // Sign-up sheets number division teams within each division ("Team 3" of
+  // division 10), so a bare number is keyed with the division: "10:3".
+  function qualifyTeam(team, divLevel) {
+    const t = String(team ?? '').trim();
+    if (!/^\d+$/.test(t)) return t;
+    const l = parseLevel(divLevel);
+    return l && l.R != null ? `${l.token}:${t}` : t;
+  }
+
+  const CANCELLED = /cancel|withdr|dropped|no[\s-]?show/i;
+  function isCancelled(r) {
+    return (
+      /^x$/i.test(String(r.opTeam ?? '').trim()) || CANCELLED.test(r.note || '')
+    );
+  }
+
+  // Cancelled sign-ups are dropped; the array's `cancelled` property says
+  // how many.
   function importRecords(records, firstId = 1) {
-    const players = records.map((r, k) => {
+    const kept = records.filter((r) => !isCancelled(r));
+    const players = kept.map((r, k) => {
       const pos = parsePositions(r.positions);
       return newPlayer(firstId + k, {
         name: r.name,
-        divTeam: r.divTeam,
+        divTeam: qualifyTeam(r.divTeam, r.divLevel),
+        note: r.note || '',
+        captain: r.captain || '',
         roles: pos.roles,
         listed: pos.listed,
         divLevel: r.divLevel,
@@ -668,17 +713,44 @@
       });
     });
     resolveLinks(players);
+    players.cancelled = records.length - kept.length;
     return players;
   }
 
   // Fill in links/issues from each player's group request text.
+  // Admin comments asking for a shared team: "Same team 1 request", "same
+  // team #2", "Same Team A" put everyone with the same label together (no
+  // label: everyone with an unlabeled one); "same team as/with <names>"
+  // works like a group request. Returns { key } or { names } or null.
+  function noteRequest(note) {
+    const m = /\bsame[\s-]*team\b(.*)$/i.exec(String(note ?? ''));
+    if (!m) return null;
+    const rest = m[1].trim();
+    const w = /^(?:as|with)\s+(.+)$/i.exec(rest);
+    if (w) return { names: w[1].replace(/\s*\brequest(ed)?\b.*$/i, '') };
+    const k = /^(?:#|no\.?|number)?\s*([0-9]+|[a-z])\b/i.exec(rest);
+    return { key: k ? k[1].toLowerCase() : '' };
+  }
+
   function resolveLinks(players) {
     const names = players.map((p) => p.name);
     const ids = new Set(players.map((p) => p.id));
+    // shared note labels: chain the players with each label (first-second,
+    // second-third, ...), so ignoring one link splits the group there
+    const lastWithKey = new Map();
     players.forEach((p, i) => {
       p.links = [];
       p.issues = [];
-      for (const q of splitRequest(p.group)) {
+      const nr = noteRequest(p.note);
+      if (nr && nr.key != null) {
+        if (lastWithKey.has(nr.key)) p.links.push(lastWithKey.get(nr.key));
+        lastWithKey.set(nr.key, p.id);
+      }
+      const requested = [
+        ...splitRequest(p.group),
+        ...(nr?.names ? splitRequest(nr.names) : []),
+      ];
+      for (const q of requested) {
         const chosen = p.choices?.[q];
         if (chosen === 0) continue;
         if (chosen != null && ids.has(chosen)) {
@@ -810,6 +882,9 @@
     teamKey,
     defaultTeams,
     newPlayer,
+    qualifyTeam,
+    isCancelled,
+    noteRequest,
     importRecords,
     resolveLinks,
     prepare,
