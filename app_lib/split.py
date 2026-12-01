@@ -23,6 +23,7 @@ DEFAULT_WEIGHTS = dict(
     depth=1.0,
     division=5.0,
     size=20.0,
+    together=5.0,  # per player away from the rest of their same-team request
 )
 STAR_WEIGHTS = (1.0, 0.6, 0.3)
 # unknown-level weight at which a player counts as having no level at all
@@ -32,7 +33,7 @@ SKILL_TERMS = ('skill', 'star', 'unknown', 'setter')
 
 TeamStats = collections.namedtuple(
     'TeamStats',
-    'n s_sum top u blanks roles divs setter_sum setter_n missing adv rs',
+    'n s_sum top u blanks roles divs soft setter_sum setter_n missing adv rs',
 )
 
 
@@ -64,6 +65,7 @@ class Problem:
         division_mode='together',
         locks=None,
         size_bounds=None,
+        soft_groups=None,
     ):
         self.players = players
         self.units = [list(u) for u in units]
@@ -103,6 +105,14 @@ class Problem:
                 tuple((1.0 / len(bits)) if p['roles'] & b else 0.0 for b in ROLE_BITS)
             )
         self.role_fair = [sum(r[k] for r in self.role_share) / self.T for k in range(4)]
+        # soft same-team requests: player -> the groups they're in
+        self.soft_groups = [list(g) for g in (soft_groups or []) if len(g) > 1]
+        self.soft_of = collections.defaultdict(list)
+        for gi, g in enumerate(self.soft_groups):
+            for pi in g:
+                self.soft_of[pi].append(gi)
+        if not self.soft_groups:
+            w['together'] = 0.0
         div_sizes = collections.Counter(p['div'] for p in players if p['div'] >= 0)
         self.div_cap = {d: math.ceil(n / self.T) for d, n in div_sizes.items()}
 
@@ -152,6 +162,7 @@ class Problem:
         top = tuple((svals[k] if k < n else 0.0) for k in range(3))
         roles = [0.0] * 4
         divs = collections.Counter()
+        soft = collections.Counter()
         setter_sum = 0.0
         setter_n = 0
         u = 0.0
@@ -163,6 +174,8 @@ class Problem:
                 roles[k] += share[k]
             if p['div'] >= 0:
                 divs[p['div']] += 1
+            for gi in self.soft_of.get(pi, ()):
+                soft[gi] += 1
             if p['roles'] & S:
                 setter_sum += p['s']
                 setter_n += 1
@@ -177,6 +190,7 @@ class Problem:
             blanks,
             tuple(roles),
             divs,
+            soft,
             setter_sum,
             setter_n,
             tr.missing,
@@ -224,6 +238,10 @@ class Problem:
                     division += max(0, c - self.div_cap[d]) ** 2
         sizes = [st.n for st in stats]
         size = max(0, max(sizes) - min(sizes) - 1)
+        # players not on the team where most of their request group is
+        together = 0
+        for gi, g in enumerate(self.soft_groups):
+            together += len(g) - max(st.soft.get(gi, 0) for st in stats)
         return dict(
             role=role,
             advanced=-adv,
@@ -235,6 +253,7 @@ class Problem:
             depth=depth,
             division=division,
             size=size,
+            together=together,
         )
 
     def key_of(self, stats):
@@ -284,7 +303,11 @@ class Problem:
         for u, t in enumerate(genome):
             for pi in self.units[u]:
                 per_player[pi] = int(t)
+        soft = []
+        for gi, g in enumerate(self.soft_groups):
+            soft.append([max(st.soft.get(gi, 0) for st in stats), len(g)])
         return dict(
+            soft=soft,
             assignment=per_player,
             key=list(self.key_of(stats)),
             total=sum(weighted.values()),

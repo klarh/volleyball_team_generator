@@ -21,6 +21,7 @@ const DEFAULT_WEIGHTS = {
   depth: 1,
   division: 5,
   size: 20,
+  together: 5,
 };
 const TERM_LABELS = {
   role: [
@@ -60,6 +61,10 @@ const TERM_LABELS = {
     'Division teammates on the same team beyond an even spread',
   ],
   size: ['Team size spread', 'Team sizes differing by more than one'],
+  together: [
+    'Same-team requests',
+    'Players away from the team where most of their “same team” request is',
+  ],
 };
 
 const DEFAULTS = {
@@ -540,7 +545,7 @@ function pickSheet(k) {
   d.map = head.map;
   const saved = lsGet(LS_MAPPING, null);
   if (saved && saved.signature === headerSignature(rows[head.row] || []))
-    d.map = { ...d.map, ...saved.map };
+    d.map = L.mergeMapping(d.map, saved.map);
   renderMapping();
 }
 
@@ -1010,6 +1015,15 @@ function noteTags(note) {
     tags.push(
       h('span', { class: 'tag glod', title: 'Runs this open play' }, 'GLOD'),
     );
+  const req = L.noteRequest(note);
+  if (req)
+    tags.push(
+      h(
+        'span',
+        { class: 'tag req', title: `Same-team request (note: ${note})` },
+        req.key ? `req ${req.key}` : 'req',
+      ),
+    );
   if (/eval/i.test(note || ''))
     tags.push(
       h(
@@ -1114,8 +1128,34 @@ function renderUnits(prep, unitLabel) {
     );
   });
   const ignored = [...state.broken];
+  const w = state.settings.weights.together;
+  const softList = prep.soft.length
+    ? h('details', { class: 'units' }, [
+        h(
+          'summary',
+          {},
+          `${plural(prep.soft.length, 'same-team request')} (${w > 0 ? `weighed in, weight ${w}` : 'ignored: weight 0'})`,
+        ),
+        h(
+          'ul',
+          { class: 'unit_list soft' },
+          prep.soft.map((g) =>
+            h('li', {}, [
+              h('span', { class: 'tag req' }, g.label),
+              ` ${g.members.map(nameOf).join(', ')}`,
+            ]),
+          ),
+        ),
+        h(
+          'p',
+          { class: 'hint' },
+          'From the players’ comments. These aren’t required: set how much they count with “Same-team requests” in Settings.',
+        ),
+      ])
+    : null;
   replaceKids(
     box,
+    softList,
     items.length
       ? h(
           'details',
@@ -1392,6 +1432,23 @@ function renderSettings() {
         ['split', 'split apart'],
         ['ignore', 'ignore'],
       ]),
+      numberField(
+        'w_together_main',
+        'Same-team requests',
+        {
+          min: 0,
+          step: 0.5,
+          value: s.weights.together,
+          title:
+            'How much to keep “same team” requests from comments together: the cost of each player away from their request group (0 = ignore). A missing front-row role costs about 10.',
+        },
+        s.weights,
+        (v) => {
+          setSetting('weights', { ...s.weights, together: v });
+          renderSettings();
+          renderPlayers();
+        },
+      ),
       h('label', { class: 'setting wide', for: 'setting_balance' }, [
         h('span', {}, 'Roles vs. skill'),
         h('span', { class: 'slider' }, [
@@ -1483,22 +1540,24 @@ function renderSettings() {
       h(
         'div',
         { class: 'settings_group' },
-        Object.keys(DEFAULT_WEIGHTS).map((k) =>
-          numberField(
-            `w_${k}`,
-            TERM_LABELS[k][0],
-            {
-              min: 0,
-              step: 0.1,
-              value: s.weights[k],
-              title: TERM_LABELS[k][1],
-            },
-            s.weights,
-            (v) => {
-              setSetting('weights', { ...s.weights, [k]: v });
-            },
+        Object.keys(DEFAULT_WEIGHTS)
+          .filter((k) => k !== 'together') // in the main settings
+          .map((k) =>
+            numberField(
+              `w_${k}`,
+              TERM_LABELS[k][0],
+              {
+                min: 0,
+                step: 0.1,
+                value: s.weights[k],
+                title: TERM_LABELS[k][1],
+              },
+              s.weights,
+              (v) => {
+                setSetting('weights', { ...s.weights, [k]: v });
+              },
+            ),
           ),
-        ),
       ),
       h('h4', {}, 'Level mapping'),
       h(
@@ -1818,6 +1877,15 @@ function summaryLine(calc, res) {
     (t) => t.order.filter((i) => players[i].u >= 0.999).length,
   );
   if (blanks.some(Boolean)) parts.push(`no-level players ${blanks.join('/')}`);
+  if (res.soft?.length) {
+    const kept = res.soft.reduce((a, [k]) => a + k, 0);
+    const all = res.soft.reduce((a, [, n]) => a + n, 0);
+    parts.push(
+      kept === all
+        ? 'same-team requests all kept'
+        : `same-team requests: ${kept} of ${all} players together`,
+    );
+  }
   return parts.join(' · ');
 }
 

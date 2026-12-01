@@ -606,6 +606,11 @@ h4 {
   color: var(--pin);
 }
 
+.tag.req {
+  color: var(--hitting);
+  text-transform: none;
+}
+
 .row_notes .note {
   color: var(--muted);
   font-style: italic;

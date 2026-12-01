@@ -37,6 +37,7 @@ def make_problem(req):
         balance=float(st.get('balance', 0)),
         division_mode=st.get('division_mode', 'together'),
         locks=req.get('locks') or {},
+        soft_groups=req.get('soft_groups') or [],
     )
 
 

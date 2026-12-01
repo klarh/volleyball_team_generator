@@ -457,6 +457,21 @@
     return map;
   }
 
+  // A remembered mapping over a fresh guess: the saved choices win, and a
+  // field the saved mapping doesn't have (saved by an older version) keeps
+  // its guess only if the saved mapping doesn't use that column already.
+  function mergeMapping(guess, saved) {
+    const map = { ...guess };
+    const used = new Set(
+      Object.values(saved || {}).filter((c) => Number.isInteger(c) && c >= 0),
+    );
+    for (const f of FIELDS) {
+      if (saved && f in saved) map[f] = saved[f];
+      else if (used.has(map[f])) map[f] = -1;
+    }
+    return map;
+  }
+
   // The header row: the one among the first rows whose guessed mapping
   // finds the most fields (a name column is required).
   function findHeader(rows) {
@@ -719,9 +734,12 @@
 
   // Fill in links/issues from each player's group request text.
   // Admin comments asking for a shared team: "Same team 1 request", "same
-  // team #2", "Same Team A" put everyone with the same label together (no
-  // label: everyone with an unlabeled one); "same team as/with <names>"
-  // works like a group request. Returns { key } or { names } or null.
+  // team #2", "Same Team A" ask for everyone with the same label to be
+  // together (no label: everyone with an unlabeled one); "same team as/with
+  // <names>" names the players. These are soft requests, weighed in the
+  // cost, unlike group requests. Returns { key } or { names } or null.
+  const NOT_A_NAME = /^(glod|.*\beval.*|.*cancel.*|n\/?a|none|-+)$/i;
+
   function noteRequest(note) {
     const m = /\bsame[\s-]*team\b(.*)$/i.exec(String(note ?? ''));
     if (!m) return null;
@@ -735,36 +753,38 @@
   function resolveLinks(players) {
     const names = players.map((p) => p.name);
     const ids = new Set(players.map((p) => p.id));
-    // shared note labels: chain the players with each label (first-second,
-    // second-third, ...), so ignoring one link splits the group there
-    const lastWithKey = new Map();
     players.forEach((p, i) => {
-      p.links = [];
+      p.links = []; // hard: group requests
+      p.softLinks = []; // soft: "same team as ..." comments
       p.issues = [];
       const nr = noteRequest(p.note);
-      if (nr && nr.key != null) {
-        if (lastWithKey.has(nr.key)) p.links.push(lastWithKey.get(nr.key));
-        lastWithKey.set(nr.key, p.id);
-      }
-      const requested = [
-        ...splitRequest(p.group),
-        ...(nr?.names ? splitRequest(nr.names) : []),
-      ];
-      for (const q of requested) {
+      p.softKey = nr && nr.key != null ? nr.key : null;
+      const resolve = (q, into) => {
         const chosen = p.choices?.[q];
-        if (chosen === 0) continue;
+        if (chosen === 0) return;
         if (chosen != null && ids.has(chosen)) {
-          if (chosen !== p.id) p.links.push(chosen);
-          continue;
+          if (chosen !== p.id) into.push(chosen);
+          return;
         }
         const r = resolveName(q, names, i);
-        if (r.index != null) p.links.push(players[r.index].id);
+        if (r.index != null) into.push(players[r.index].id);
         else
           p.issues.push({
             query: q,
             candidates: r.candidates.map((k) => players[k].id),
           });
-      }
+      };
+      // a comment column mapped as group requests: "same team ..." is the
+      // soft request, and labels like GLOD or "eval" aren't names
+      const gr = noteRequest(p.group);
+      if (gr && p.softKey == null && gr.key != null) p.softKey = gr.key;
+      if (!gr)
+        for (const q of splitRequest(p.group))
+          if (!NOT_A_NAME.test(q)) resolve(q, p.links);
+      for (const names of [nr?.names, gr?.names])
+        if (names)
+          for (const q of splitRequest(names))
+            if (!NOT_A_NAME.test(q)) resolve(q, p.softLinks);
     });
     return players;
   }
@@ -791,7 +811,26 @@
       if (!divIds.has(k)) divIds.set(k, divIds.size);
       return divIds.get(k);
     });
-    return { players, norm, units, unitOf, div };
+    // soft same-team requests: one group per comment label, plus a pair
+    // for each "same team as <name>"
+    const soft = [];
+    const byKey = new Map();
+    players.forEach((p, i) => {
+      if (p.softKey == null) return;
+      if (!byKey.has(p.softKey)) byKey.set(p.softKey, []);
+      byKey.get(p.softKey).push(i);
+    });
+    for (const [key, members] of byKey)
+      if (members.length > 1)
+        soft.push({ label: key ? `same team ${key}` : 'same team', members });
+    players.forEach((p, i) =>
+      (p.softLinks || []).forEach((id) => {
+        const j = idx.get(id);
+        if (j != null && j !== i)
+          soft.push({ label: 'same team as', members: [i, j] });
+      }),
+    );
+    return { players, norm, units, unitOf, div, soft };
   }
 
   // The JSON request for app_lib.bridge.
@@ -806,6 +845,7 @@
         div: prep.div[i],
       })),
       units: prep.units.map((u) => u.members),
+      soft_groups: (prep.soft || []).map((g) => g.members),
       settings,
       locks,
     };
@@ -885,6 +925,7 @@
     qualifyTeam,
     isCancelled,
     noteRequest,
+    mergeMapping,
     importRecords,
     resolveLinks,
     prepare,

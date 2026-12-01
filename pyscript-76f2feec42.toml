@@ -1,7 +1,0 @@
-packages = [ "numpy" ]
-
-[files]
-"./app_lib/bridge.py?v=76f2feec42" = "./app_lib/bridge.py"
-"./app_lib/__init__.py?v=76f2feec42" = "./app_lib/__init__.py"
-"./app_lib/rotations.py?v=76f2feec42" = "./app_lib/rotations.py"
-"./app_lib/split.py?v=76f2feec42" = "./app_lib/split.py"
