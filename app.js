@@ -449,6 +449,9 @@ function setSetting(key, value) {
       'Settings changed: results were rescored. Run again for splits optimized for the new settings.';
     updateDerived();
   } else changed();
+  // the groups list flags groups and requests too big for a team
+  if (['sizeMode', 'maxSize', 'teams', 'divMode'].includes(key))
+    renderPlayers();
 }
 
 // ---------------------------------------------------------------------------
@@ -1035,6 +1038,23 @@ function noteTags(note) {
   return tags;
 }
 
+// A same-team request can't be met if the groups its players must stay
+// with add up to more than a team.
+function softFit(prep, g, maxSize) {
+  const units = [...new Set(g.members.map((i) => prep.unitOf[i]))];
+  const total = units.reduce((a, u) => a + prep.units[u].members.length, 0);
+  if (units.length < 2 || total <= maxSize) return null;
+  return h(
+    'div',
+    { class: 'why' },
+    `Can’t all be together: with the groups they must stay with that’s ${total} players (${units
+      .map((u) => prep.units[u].members.length)
+      .join(
+        ' + ',
+      )}), and teams have at most ${maxSize}. Kept as far as it fits; to fit everyone, set Division teams to “ignore” or “split apart”, or ${state.settings.sizeMode === 'teams' ? 'use fewer teams' : 'raise the max team size'}.`,
+  );
+}
+
 function renderUnits(prep, unitLabel) {
   const box = $('#unit_problems');
   const maxSize = prep.maxSize;
@@ -1130,28 +1150,36 @@ function renderUnits(prep, unitLabel) {
   const ignored = [...state.broken];
   const w = state.settings.weights.together;
   const softList = prep.soft.length
-    ? h('details', { class: 'units' }, [
-        h(
-          'summary',
-          {},
-          `${plural(prep.soft.length, 'same-team request')} (${w > 0 ? `weighed in, weight ${w}` : 'ignored: weight 0'})`,
-        ),
-        h(
-          'ul',
-          { class: 'unit_list soft' },
-          prep.soft.map((g) =>
-            h('li', {}, [
-              h('span', { class: 'tag req' }, g.label),
-              ` ${g.members.map(nameOf).join(', ')}`,
-            ]),
+    ? h(
+        'details',
+        {
+          class: 'units',
+          open: prep.soft.some((g) => softFit(prep, g, maxSize)) || null,
+        },
+        [
+          h(
+            'summary',
+            {},
+            `${plural(prep.soft.length, 'same-team request')} (${w > 0 ? `weighed in, weight ${w}` : 'ignored: weight 0'})`,
           ),
-        ),
-        h(
-          'p',
-          { class: 'hint' },
-          'From the players’ comments. These aren’t required: set how much they count with “Same-team requests” in Settings.',
-        ),
-      ])
+          h(
+            'ul',
+            { class: 'unit_list soft' },
+            prep.soft.map((g) =>
+              h('li', {}, [
+                h('span', { class: 'tag req' }, g.label),
+                ` ${g.members.map(nameOf).join(', ')}`,
+                softFit(prep, g, maxSize),
+              ]),
+            ),
+          ),
+          h(
+            'p',
+            { class: 'hint' },
+            'From the players’ comments. These aren’t required: set how much they count with “Same-team requests” in Settings.',
+          ),
+        ],
+      )
     : null;
   replaceKids(
     box,
