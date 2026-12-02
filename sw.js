@@ -16,8 +16,8 @@
 //   `warmOfflineCache` in app.js), which covers the first visit, before the
 //   worker controlled the page.
 
-const VERSION = '76cd20abfa';
-const PRECACHE = ['./', 'app.js?v=76cd20abfa', 'lib.js?v=76cd20abfa', 'style.css?v=76cd20abfa', 'main.py?v=76cd20abfa', 'pyscript-76cd20abfa.toml', 'vendor/xlsx.full.min.js', './app_lib/bridge.py?v=76cd20abfa', './app_lib/__init__.py?v=76cd20abfa', './app_lib/rotations.py?v=76cd20abfa', './app_lib/split.py?v=76cd20abfa', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const VERSION = 'bb41c7d76c';
+const PRECACHE = ['./', 'app.js?v=bb41c7d76c', 'lib.js?v=bb41c7d76c', 'style.css?v=bb41c7d76c', 'main.py?v=bb41c7d76c', 'pyscript-bb41c7d76c.toml', 'vendor/xlsx.full.min.js', './app_lib/bridge.py?v=bb41c7d76c', './app_lib/__init__.py?v=bb41c7d76c', './app_lib/rotations.py?v=bb41c7d76c', './app_lib/split.py?v=bb41c7d76c', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const APP_CACHE = `teams-app-${VERSION}`;
 const CDN_CACHE = 'teams-cdn-v1';
 const NETWORK_TIMEOUT_MS = 4000;

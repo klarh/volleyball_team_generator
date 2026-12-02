@@ -888,7 +888,8 @@
 
   // A link that opens one team in the Rotation Finder, prefilled. Each
   // listed position is rated its best and every other one "if needed";
-  // "hits from" leans toward the side(s) listed. mode: '42' or '62'.
+  // "hits from" leans toward the side(s) listed. mode: '42' or '62'; in
+  // 6-2 / 5-1 everyone is fully comfortable with a back-row setter.
   // players: [{ name, roles }] in serving order.
   const ROTATION_FINDER =
     'https://klarh.github.io/volleyball_rotation_generator/';
@@ -906,7 +907,7 @@
         r & M ? 1 : IF_NEEDED,
         r & (O | P) ? 1 : IF_NEEDED,
         pin,
-        r & S ? 1 : IF_NEEDED,
+        mode === '62' || r & S ? 1 : IF_NEEDED,
       );
     }
     const q = ['v=2', `mode=${mode === '62' ? '62' : '42'}`];
